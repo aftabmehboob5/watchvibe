@@ -3,7 +3,7 @@
 
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { extractYouTubeVideoId } from '@/lib/utils';
+
 
 function extractVideoId(url: string) {
   try {
@@ -25,40 +25,6 @@ function extractVideoId(url: string) {
   }
 }
 
-// export async function signUp(formData: FormData) {
-//   const email = String(formData.get('email'));
-//   const password = String(formData.get('password'));
-//   const name = String(formData.get('name'));
-//   const supabase = await createClient();
-
-//   const { error } = await supabase.auth.signUp({
-//     email,
-//     password,
-//     options: {
-//       data: { name }
-//     }
-//   });
-
-//   if (error) {
-//     return { error: error.message };
-//   }
-
-//   return { success: 'Account created. Check your email if confirmation is enabled.' };
-// }
-
-// export async function signIn(formData: FormData) {
-//   const email = String(formData.get('email'));
-//   const password = String(formData.get('password'));
-//   const supabase = await createClient();
-//   const { error } = await supabase.auth.signInWithPassword({ email, password });
-
-//   if (error) {
-//     return { error: error.message };
-//   }
-
-//   redirect('/dashboard');
-// }
-
 
 export async function signOut() {
   const supabase = await createClient();
@@ -72,15 +38,15 @@ export async function createRoom(formData: FormData) {
   const title = formData.get('title') as string;
   const videoUrl = formData.get('videoUrl') as string;
   const isPrivate = formData.get('isPrivate') === 'on';
-console.log({ title, videoUrl });
+
 
    const videoId = extractVideoId(videoUrl);
    console.log({ videoUrl, videoId });
 
    if (!videoId) {
-  console.error('Invalid YouTube URL');
-  return;
-}
+    
+    return;
+  }
   // get current user
   const {
     data: { user },
@@ -113,30 +79,33 @@ console.log({ title, videoUrl });
 }
 
 export async function joinRoom(formData: FormData) {
-  const input = String(formData.get('room'));
-  const roomId = input.split('/').pop() || input;
-
   const supabase = await createClient();
+
+  const roomInput = formData.get('room') as string;
+
   const {
-    data: { user }
+    data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Unauthorized.' };
 
-  const { data: room, error: roomError } = await supabase
-    .from('rooms')
-    .select('id,is_private')
-    .eq('id', roomId)
-    .single();
+  if (!user) {
+    redirect('/login');
+  }
 
-  if (roomError || !room) return { error: 'Room not found.' };
+  const roomId = roomInput.includes('/room/')
+    ? roomInput.split('/room/')[1]
+    : roomInput;
 
-  const { error: memberError } = await supabase
-    .from('room_members')
-    .upsert({ room_id: room.id, user_id: user.id, role: 'member' }, { onConflict: 'room_id,user_id' });
+  const { error } = await supabase.from('room_members').insert({
+    room_id: roomId,
+    user_id: user.id,
+  });
 
-  if (memberError) return { error: memberError.message };
+  if (error) {
+    console.error('Join room error:', error.message);
+    return; 
+  }
 
-  redirect(`/room/${room.id}`);
+  redirect(`/room/${roomId}`);
 }
 
 
